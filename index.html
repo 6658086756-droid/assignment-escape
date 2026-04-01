@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Assignment Escape</title>
+    <style>
+        body { margin: 0; background: #111; color: #eee; font-family: 'Courier New', Courier, monospace; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #game-container { position: relative; border: 4px solid #555; line-height: 0; }
+        canvas { background: #000; image-rendering: pixelated; }
+        #ui { position: absolute; top: 10px; left: 10px; pointer-events: none; }
+        #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        button { padding: 15px 30px; font-size: 20px; cursor: pointer; background: #b00; color: white; border: none; font-family: inherit; margin-top: 20px; }
+        button:hover { background: #f00; }
+        .hud { position: absolute; bottom: 10px; width: 100%; text-align: center; font-size: 24px; color: #f00; text-shadow: 2px 2px #000; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="screen" width="640" height="480"></canvas>
+    <div id="ui">
+        <canvas id="minimap" width="150" height="150" style="border: 1px solid #fff;"></canvas>
+    </div>
+    <div class="hud" id="hud-text">STATUS: ESCAPING...</div>
+    
+    <div id="overlay">
+        <h1 id="title">ASSIGNMENT ESCAPE</h1>
+        <p id="msg">The Professors are demanding you "SUBMIT!"<br>Reach the Golden Center to escape your assignments.</p>
+        <button id="start-btn">START ESCAPING</button>
+    </div>
+</div>
+
+<script>
+/** * GAME SETTINGS & MAP 
+ * 0 = empty, 1 = Wall, 2 = Goal (Center)
+ **/
+const MAP = [
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+    [1,0,1,1,1,0,1,0,1,1,1,1,1,0,1],
+    [1,0,1,0,0,0,0,0,0,0,0,0,1,0,1],
+    [1,0,1,0,1,1,0,1,1,1,1,0,1,0,1],
+    [1,0,0,0,1,0,0,0,0,0,1,0,0,0,1],
+    [1,1,1,0,1,0,2,2,2,0,1,0,1,1,1],
+    [1,0,0,0,1,0,2,2,2,0,1,0,0,0,1],
+    [1,1,1,0,1,0,2,2,2,0,1,0,1,1,1],
+    [1,0,0,0,1,0,0,0,0,0,1,0,0,0,1],
+    [1,0,1,1,1,1,1,0,1,1,1,1,1,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+const screen = document.getElementById('screen');
+const ctx = screen.getContext('2d');
+const minimap = document.getElementById('minimap');
+const mtx = minimap.getContext('2d');
+
+let player = { x: 1.5, y: 1.5, dir: 0, rot: 0, speed: 0 };
+let enemy = { x: 10, y: 10, speed: 0.02 };
+let gameState = "START";
+
+const keys = {};
+window.onkeydown = (e) => keys[e.code] = true;
+window.onkeyup = (e) => keys[e.code] = false;
+
+document.getElementById('start-btn').onclick = () => {
+    document.getElementById('overlay').style.display = 'none';
+    gameState = "PLAYING";
+    // Reset player
+    player = { x: 1.5, y: 1.5, dir: 0, rot: 0, speed: 0 };
+};
+
+function update() {
+    if (gameState !== "PLAYING") return;
+
+    // Rotation
+    if (keys['ArrowLeft'] || keys['KeyA']) player.dir -= 0.05;
+    if (keys['ArrowRight'] || keys['KeyD']) player.dir += 0.05;
+
+    // Movement
+    let moveX = 0, moveY = 0;
+    if (keys['ArrowUp'] || keys['KeyW']) {
+        moveX = Math.cos(player.dir) * 0.08;
+        moveY = Math.sin(player.dir) * 0.08;
+    }
+    if (keys['ArrowDown'] || keys['KeyS']) {
+        moveX = -Math.cos(player.dir) * 0.06;
+        moveY = -Math.sin(player.dir) * 0.06;
+    }
+
+    // Collision check
+    if (MAP[Math.floor(player.y)][Math.floor(player.x + moveX)] === 0 || MAP[Math.floor(player.y)][Math.floor(player.x + moveX)] === 2) player.x += moveX;
+    if (MAP[Math.floor(player.y + moveY)][Math.floor(player.x)] === 0 || MAP[Math.floor(player.y + moveY)][Math.floor(player.x)] === 2) player.y += moveY;
+
+    // Check Win (Golden Center)
+    if (MAP[Math.floor(player.y)][Math.floor(player.x)] === 2) {
+        endGame("YOU ESCAPED!", "The assignments have been avoided.");
+    }
+
+    // AI logic (Simple pathing toward player)
+    let dx = player.x - enemy.x;
+    let dy = player.y - enemy.y;
+    let dist = Math.sqrt(dx*dx + dy*dy);
+    enemy.x += (dx/dist) * enemy.speed;
+    enemy.y += (dy/dist) * enemy.speed;
+
+    // Caught logic
+    if (dist < 0.3) {
+        endGame("CAUGHT!", "Professor: 'SUBMIT YOUR WORK NOW!'");
+    }
+}
+
+function endGame(title, msg) {
+    gameState = "END";
+    document.getElementById('overlay').style.display = 'flex';
+    document.getElementById('title').innerText = title;
+    document.getElementById('msg').innerText = msg;
+    document.getElementById('start-btn').innerText = "RETRY";
+}
+
+function draw() {
+    ctx.clearRect(0, 0, screen.width, screen.height);
+    
+    // Draw Ceiling and Floor
+    ctx.fillStyle = "#222"; ctx.fillRect(0, 0, 640, 240);
+    ctx.fillStyle = "#444"; ctx.fillRect(0, 240, 640, 240);
+
+    // Raycasting Engine
+    const numRays = 320;
+    const fov = Math.PI / 3;
+    for (let i = 0; i < numRays; i++) {
+        let rayAngle = (player.dir - fov / 2) + (i / numRays) * fov;
+        let distanceToWall = 0;
+        let hitWall = false;
+        let wallType = 0;
+
+        let eyeX = Math.cos(rayAngle);
+        let eyeY = Math.sin(rayAngle);
+
+        while (!hitWall && distanceToWall < 16) {
+            distanceToWall += 0.05;
+            let testX = Math.floor(player.x + eyeX * distanceToWall);
+            let testY = Math.floor(player.y + eyeY * distanceToWall);
+
+            if (testX < 0 || testX >= 15 || testY < 0 || testY >= 13) {
+                hitWall = true; distanceToWall = 16;
+            } else {
+                if (MAP[testY][testX] > 0) {
+                    hitWall = true;
+                    wallType = MAP[testY][testX];
+                }
+            }
+        }
+
+        let ceiling = (screen.height / 2) - screen.height / distanceToWall;
+        let floor = screen.height - ceiling;
+        
+        let color = wallType === 2 ? `rgb(255, 215, 0)` : `rgb(${150 - distanceToWall * 10}, ${150 - distanceToWall * 10}, ${200 - distanceToWall * 10})`;
+        ctx.fillStyle = color;
+        ctx.fillRect(i * 2, ceiling, 2, floor - ceiling);
+    }
+
+    drawMinimap();
+    requestAnimationFrame(() => { update(); draw(); });
+}
+
+function drawMinimap() {
+    mtx.fillStyle = "black"; mtx.fillRect(0,0,150,150);
+    const size = 10;
+    for(let y=0; y<MAP.length; y++) {
+        for(let x=0; x<MAP[y].length; x++) {
+            if(MAP[y][x] === 1) mtx.fillStyle = "white";
+            else if(MAP[y][x] === 2) mtx.fillStyle = "gold";
+            else continue;
+            mtx.fillRect(x*size, y*size, size, size);
+        }
+    }
+    mtx.fillStyle = "red"; mtx.fillRect(player.x*size-2, player.y*size-2, 4, 4); // Player
+    mtx.fillStyle = "lime"; mtx.fillRect(enemy.x*size-2, enemy.y*size-2, 4, 4); // Professor
+}
+
+draw();
+</script>
+</body>
+</html>
